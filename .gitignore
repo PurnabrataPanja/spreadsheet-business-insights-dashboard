@@ -3,6 +3,8 @@ dist/
 .vercel/
 .env
 .env.*
+.agents
+.codex
 *.local
 *.tsbuildinfo
 vite.config.js
