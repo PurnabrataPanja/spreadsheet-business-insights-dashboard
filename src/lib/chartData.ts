@@ -71,7 +71,7 @@ function shortLabel(value: string) {
 
 function compactNumber(value: number) {
   return new Intl.NumberFormat("en", {
-    notation: Math.abs(value) >= 10_000 ? "compact" : "standard",
-    maximumFractionDigits: 1,
+    notation: Math.abs(value) >= 1_000 ? "compact" : "standard",
+    maximumFractionDigits: Math.abs(value) >= 100 ? 0 : 1,
   }).format(value);
 }

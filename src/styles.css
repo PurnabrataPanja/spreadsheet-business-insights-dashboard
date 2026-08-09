@@ -44,6 +44,12 @@ button {
   cursor: pointer;
 }
 
+button:focus-visible,
+select:focus-visible {
+  outline: 3px solid rgba(25, 107, 105, 0.28);
+  outline-offset: 3px;
+}
+
 .app-shell {
   width: min(1440px, 100%);
   margin: 0 auto;
@@ -169,7 +175,7 @@ button {
 }
 
 .upload-copy h2 {
-  font-size: clamp(1.4rem, 3vw, 2.3rem);
+  font-size: 2.15rem;
   line-height: 1.05;
   overflow-wrap: anywhere;
 }
@@ -177,6 +183,24 @@ button {
 .upload-copy p {
   color: var(--muted);
   margin-top: 8px;
+}
+
+.upload-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+
+.upload-meta span {
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: #305450;
+  background: #f7faf6;
+  padding: 6px 10px;
+  font-size: 0.78rem;
+  font-weight: 850;
 }
 
 .file-input {
@@ -213,6 +237,15 @@ button {
   background: white;
 }
 
+.primary-button:hover,
+.icon-button:hover {
+  background: #115654;
+}
+
+.secondary-button:hover {
+  background: #f7faf6;
+}
+
 .status-banner {
   margin-top: 16px;
   min-height: 52px;
@@ -234,6 +267,22 @@ button {
   color: #3c4a20;
   background: #fff7d8;
   border: 1px solid #eadb92;
+}
+
+.warning-banner {
+  align-items: flex-start;
+  color: #624712;
+  background: #fff8df;
+  border: 1px solid #e7d391;
+}
+
+.warning-banner div {
+  display: grid;
+  gap: 4px;
+}
+
+.warning-banner span {
+  display: block;
 }
 
 .dataset-toolbar {
@@ -350,7 +399,7 @@ button {
 }
 
 .metric-card strong {
-  font-size: clamp(1.3rem, 2.6vw, 2rem);
+  font-size: 1.9rem;
   line-height: 1.05;
   overflow-wrap: anywhere;
 }
@@ -456,74 +505,87 @@ button {
 .dashboard-grid {
   margin-top: 22px;
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
   gap: 14px;
 }
 
+.chart-skeleton-grid {
+  margin-top: 22px;
+}
+
+.chart-skeleton {
+  min-height: 150px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--muted);
+  background: linear-gradient(90deg, #fff, #f7faf6, #fff);
+  box-shadow: var(--shadow);
+  font-weight: 800;
+}
+
 .chart-panel {
-  min-height: 390px;
-  padding: 16px;
+  min-height: 410px;
+  padding: 18px;
+  overflow: hidden;
 }
 
 .chart-heading {
-  min-height: 48px;
+  min-height: 62px;
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
+  padding-bottom: 12px;
 }
 
 .chart-heading h3 {
-  font-size: 1rem;
+  font-size: 1.08rem;
+  line-height: 1.25;
 }
 
 .chart-heading p {
   color: var(--muted);
-  margin-top: 4px;
+  margin-top: 6px;
   font-size: 0.88rem;
+  line-height: 1.35;
   overflow-wrap: anywhere;
 }
 
 .chart-body {
-  height: 300px;
+  height: 298px;
   min-width: 0;
 }
 
-.chart-empty,
 .empty-panel {
   display: grid;
   place-items: center;
   text-align: center;
 }
 
-.chart-empty {
-  height: 100%;
-  color: var(--muted);
-  gap: 10px;
-}
-
-.chart-empty svg {
-  color: var(--olive);
-}
-
 .correlation-list {
   display: grid;
-  gap: 12px;
+  gap: 10px;
   height: 100%;
-  align-content: center;
+  align-content: start;
+  overflow: hidden;
 }
 
 .correlation-row {
   display: grid;
-  grid-template-columns: minmax(120px, 1fr) minmax(80px, 1.3fr) 48px;
+  grid-template-columns: minmax(130px, 1fr) minmax(90px, 1.35fr) 52px;
   align-items: center;
   gap: 12px;
+  min-height: 42px;
+  padding: 6px 0;
 }
 
 .correlation-row strong,
 .correlation-row span {
   display: block;
   overflow-wrap: anywhere;
+  line-height: 1.25;
 }
 
 .correlation-row span {
@@ -674,11 +736,19 @@ tbody tr:last-child td {
   }
 
   .chart-panel {
-    min-height: 360px;
+    min-height: 430px;
   }
 
   .chart-body {
-    height: 276px;
+    height: 330px;
+  }
+
+  .upload-copy h2 {
+    font-size: 1.7rem;
+  }
+
+  .metric-card strong {
+    font-size: 1.6rem;
   }
 }
 
@@ -696,6 +766,10 @@ tbody tr:last-child td {
     height: 52px;
   }
 
+  .upload-copy h2 {
+    font-size: 1.45rem;
+  }
+
   .primary-button,
   .secondary-button {
     width: 100%;
@@ -707,9 +781,16 @@ tbody tr:last-child td {
 
   .correlation-row {
     grid-template-columns: 1fr;
+    gap: 8px;
+    align-items: stretch;
+    padding: 10px 0;
   }
 
   .correlation-row b {
     text-align: left;
+  }
+
+  .correlation-meter {
+    width: 100%;
   }
 }

@@ -1,5 +1,5 @@
-import { useMemo, useRef, useState } from "react";
-import type { ChangeEvent, DragEvent, ReactNode } from "react";
+import { lazy, Suspense, useMemo, useRef, useState } from "react";
+import type { ChangeEvent, DragEvent } from "react";
 import {
   AlertTriangle,
   BarChart3,
@@ -13,20 +13,8 @@ import {
   UploadCloud,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import {
-  Bar,
-  BarChart as RBarChart,
-  CartesianGrid,
-  Cell,
-  Line,
-  LineChart as RLineChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
 import { parseFile } from "./lib/parser";
-import { computeCorrelations, formatValue, profileSheet, summarizeSheet } from "./lib/profiling";
+import { computeCorrelations, formatValue, isIdentifierProfile, profileSheet, summarizeSheet } from "./lib/profiling";
 import {
   buildTrendData,
   detectBusinessRoles,
@@ -45,7 +33,7 @@ import type {
   RawValue,
 } from "./types";
 
-const chartColors = ["#196b69", "#d66f39", "#c89b21", "#6f7d3c", "#9b4d45", "#4976a8", "#7c6a42", "#2f8f5b"];
+const DashboardCharts = lazy(() => import("./components/DashboardCharts"));
 
 function App() {
   const [workbook, setWorkbook] = useState<ParsedWorkbook | null>(null);
@@ -78,7 +66,10 @@ function App() {
     [roles],
   );
   const primaryNumericProfile = useMemo(
-    () => profiles.find((profile) => profile.name === measureRole?.column) ?? profiles.find((profile) => profile.type === "numeric"),
+    () => {
+      const numericProfiles = profiles.filter((profile) => profile.type === "numeric" && !isIdentifierProfile(profile));
+      return numericProfiles.find((profile) => profile.name === measureRole?.column) ?? numericProfiles[0];
+    },
     [measureRole, profiles],
   );
   const primaryCategoricalProfile = useMemo(
@@ -102,6 +93,20 @@ function App() {
         : [],
     [activeSheet, dimensionRole, measureRole],
   );
+  const analysisWarnings = useMemo(() => {
+    if (!workbook || !activeSheet) {
+      return [];
+    }
+
+    return [...new Set([...workbook.warnings, ...activeSheet.warnings])];
+  }, [activeSheet, workbook]);
+  const hasDashboardCharts =
+    trendData.length >= 2 ||
+    rankedData.length > 0 ||
+    missingData.length > 0 ||
+    histogramData.length > 0 ||
+    categoricalData.length > 0 ||
+    correlations.length > 0;
 
   async function handleFile(file?: File) {
     if (!file) {
@@ -191,6 +196,11 @@ function App() {
                   ? `${workbook.sheets.length} sheet${workbook.sheets.length === 1 ? "" : "s"} analyzed locally`
                   : "Excel, CSV, TSV, and OpenDocument tables"}
               </p>
+              <div className="upload-meta">
+                <span>Local only</span>
+                <span>40 MB max</span>
+                <span>Lazy charts</span>
+              </div>
             </div>
           </div>
 
@@ -232,6 +242,8 @@ function App() {
               profiles={profiles}
             />
 
+            {analysisWarnings.length > 0 && <WarningBanner warnings={analysisWarnings} />}
+
             {activeSheet.rowCount === 0 || activeSheet.columns.length === 0 ? (
               <EmptyDataset />
             ) : (
@@ -257,115 +269,28 @@ function App() {
                   )}
                 </section>
 
-                <section className="dashboard-grid">
-                  <ChartPanel title="Trend" subtitle={dateRole && measureRole ? `${measureRole.column} by ${dateRole.column}` : "Time series"}>
-                    {trendData.length >= 2 ? (
-                      <ResponsiveContainer width="100%" height="100%">
-                        <RLineChart data={trendData} margin={{ top: 16, right: 20, left: 0, bottom: 8 }}>
-                          <CartesianGrid strokeDasharray="3 3" stroke="#dde2d8" />
-                          <XAxis dataKey="period" tickLine={false} axisLine={false} />
-                          <YAxis tickLine={false} axisLine={false} tickFormatter={compactNumber} width={58} />
-                          <Tooltip formatter={(value) => formatNumber(Number(value))} />
-                          <Line type="monotone" dataKey="value" stroke="#196b69" strokeWidth={3} dot={{ r: 3 }} />
-                        </RLineChart>
-                      </ResponsiveContainer>
-                    ) : (
-                      <ChartEmpty icon={TrendingUp} label="No date-measure trend detected" />
-                    )}
-                  </ChartPanel>
-
-                  <ChartPanel
-                    title="Top Performers"
-                    subtitle={dimensionRole && measureRole ? `${dimensionRole.column} by ${measureRole.column}` : "Ranked contribution"}
+                {hasDashboardCharts && (
+                  <Suspense
+                    fallback={
+                      <section className="chart-skeleton-grid">
+                        <div className="chart-skeleton">Preparing charts...</div>
+                      </section>
+                    }
                   >
-                    {rankedData.length > 0 ? (
-                      <ResponsiveContainer width="100%" height="100%">
-                        <RBarChart data={rankedData} layout="vertical" margin={{ top: 10, right: 22, left: 14, bottom: 10 }}>
-                          <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="#dde2d8" />
-                          <XAxis type="number" hide />
-                          <YAxis type="category" dataKey="name" tickLine={false} axisLine={false} width={112} />
-                          <Tooltip formatter={(value) => formatNumber(Number(value))} />
-                          <Bar dataKey="value" radius={[0, 8, 8, 0]} fill="#d66f39" />
-                        </RBarChart>
-                      </ResponsiveContainer>
-                    ) : (
-                      <ChartEmpty icon={BarChart3} label="No ranked business dimension detected" />
-                    )}
-                  </ChartPanel>
-
-                  <ChartPanel title="Missing Data" subtitle="Columns with blanks">
-                    {missingData.length > 0 ? (
-                      <ResponsiveContainer width="100%" height="100%">
-                        <RBarChart data={missingData} margin={{ top: 12, right: 16, left: 0, bottom: 18 }}>
-                          <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#dde2d8" />
-                          <XAxis dataKey="name" tickLine={false} axisLine={false} interval={0} angle={-20} textAnchor="end" height={54} />
-                          <YAxis tickLine={false} axisLine={false} unit="%" width={44} />
-                          <Tooltip formatter={(value, _name, item) => [`${value}% (${item.payload.count} rows)`, "Missing"]} />
-                          <Bar dataKey="value" radius={[8, 8, 0, 0]} fill="#9b4d45" />
-                        </RBarChart>
-                      </ResponsiveContainer>
-                    ) : (
-                      <ChartEmpty icon={Sparkles} label="No missing values detected" />
-                    )}
-                  </ChartPanel>
-
-                  <ChartPanel title="Distribution" subtitle={primaryNumericProfile?.name ?? "Numeric spread"}>
-                    {histogramData.length > 0 ? (
-                      <ResponsiveContainer width="100%" height="100%">
-                        <RBarChart data={histogramData} margin={{ top: 12, right: 16, left: 0, bottom: 18 }}>
-                          <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#dde2d8" />
-                          <XAxis dataKey="name" tickLine={false} axisLine={false} interval={0} angle={-18} textAnchor="end" height={54} />
-                          <YAxis tickLine={false} axisLine={false} width={42} />
-                          <Tooltip />
-                          <Bar dataKey="value" radius={[8, 8, 0, 0]} fill="#c89b21" />
-                        </RBarChart>
-                      </ResponsiveContainer>
-                    ) : (
-                      <ChartEmpty icon={BarChart3} label="No numeric distribution detected" />
-                    )}
-                  </ChartPanel>
-
-                  <ChartPanel title="Top Values" subtitle={primaryCategoricalProfile?.name ?? "Category frequency"}>
-                    {categoricalData.length > 0 ? (
-                      <ResponsiveContainer width="100%" height="100%">
-                        <RBarChart data={categoricalData} margin={{ top: 12, right: 16, left: 0, bottom: 18 }}>
-                          <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#dde2d8" />
-                          <XAxis dataKey="name" tickLine={false} axisLine={false} interval={0} angle={-18} textAnchor="end" height={54} />
-                          <YAxis tickLine={false} axisLine={false} width={42} />
-                          <Tooltip />
-                          <Bar dataKey="value" radius={[8, 8, 0, 0]}>
-                            {categoricalData.map((_entry, index) => (
-                              <Cell key={`category-${index}`} fill={chartColors[index % chartColors.length]} />
-                            ))}
-                          </Bar>
-                        </RBarChart>
-                      </ResponsiveContainer>
-                    ) : (
-                      <ChartEmpty icon={Layers3} label="No repeated categories detected" />
-                    )}
-                  </ChartPanel>
-
-                  <ChartPanel title="Correlation" subtitle="Strongest numeric relationships">
-                    {correlations.length > 0 ? (
-                      <div className="correlation-list">
-                        {correlations.slice(0, 6).map((pair) => (
-                          <div className="correlation-row" key={`${pair.x}-${pair.y}`}>
-                            <div>
-                              <strong>{pair.x}</strong>
-                              <span>{pair.y}</span>
-                            </div>
-                            <div className="correlation-meter" aria-hidden="true">
-                              <span style={{ width: `${Math.min(100, Math.abs(pair.coefficient) * 100)}%` }} />
-                            </div>
-                            <b>{pair.coefficient.toFixed(2)}</b>
-                          </div>
-                        ))}
-                      </div>
-                    ) : (
-                      <ChartEmpty icon={Table2} label="No numeric column pairs detected" />
-                    )}
-                  </ChartPanel>
-                </section>
+                    <DashboardCharts
+                      trendData={trendData}
+                      rankedData={rankedData}
+                      missingData={missingData}
+                      histogramData={histogramData}
+                      categoricalData={categoricalData}
+                      correlations={correlations}
+                      trendSubtitle={dateRole && measureRole ? `${measureRole.column} by ${dateRole.column}` : "Time series"}
+                      rankedSubtitle={dimensionRole && measureRole ? `${dimensionRole.column} by ${measureRole.column}` : "Ranked contribution"}
+                      distributionSubtitle={primaryNumericProfile?.name ?? "Numeric spread"}
+                      categorySubtitle={primaryCategoricalProfile?.name ?? "Category frequency"}
+                    />
+                  </Suspense>
+                )}
 
                 <section className="table-section">
                   <div className="section-heading">
@@ -448,7 +373,7 @@ function MetricsGrid({
   profiles: ColumnProfile[];
   rolesCount: number;
 }) {
-  const primaryNumeric = profiles.find((profile) => profile.type === "numeric");
+  const primaryNumeric = profiles.find((profile) => profile.type === "numeric" && !isIdentifierProfile(profile));
 
   return (
     <section className="metric-grid">
@@ -477,6 +402,19 @@ function MetricCard({ icon: Icon, label, value, detail }: { icon: LucideIcon; la
   );
 }
 
+function WarningBanner({ warnings }: { warnings: string[] }) {
+  return (
+    <div className="status-banner warning-banner">
+      <AlertTriangle size={18} />
+      <div>
+        {warnings.map((warning) => (
+          <span key={warning}>{warning}</span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function InsightCard({ insight }: { insight: BusinessInsight }) {
   const Icon = insight.category === "risk" || insight.category === "data-quality" ? AlertTriangle : insight.category === "trend" ? TrendingUp : Lightbulb;
 
@@ -493,29 +431,6 @@ function InsightCard({ insight }: { insight: BusinessInsight }) {
         <span>{insight.relatedColumns.join(", ")}</span>
       </div>
     </article>
-  );
-}
-
-function ChartPanel({ title, subtitle, children }: { title: string; subtitle: string; children: ReactNode }) {
-  return (
-    <article className="chart-panel">
-      <div className="chart-heading">
-        <div>
-          <h3>{title}</h3>
-          <p>{subtitle}</p>
-        </div>
-      </div>
-      <div className="chart-body">{children}</div>
-    </article>
-  );
-}
-
-function ChartEmpty({ icon: Icon, label }: { icon: LucideIcon; label: string }) {
-  return (
-    <div className="chart-empty">
-      <Icon size={24} />
-      <span>{label}</span>
-    </div>
   );
 }
 
@@ -631,12 +546,6 @@ function profileSummary(profile: ColumnProfile) {
 function displayCell(value: RawValue) {
   const formatted = formatValue(value);
   return formatted === "Missing" ? "" : formatted;
-}
-
-function formatNumber(value: number) {
-  return new Intl.NumberFormat("en", {
-    maximumFractionDigits: Math.abs(value) >= 100 ? 0 : 2,
-  }).format(value);
 }
 
 function compactNumber(value: number) {

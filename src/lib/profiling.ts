@@ -8,6 +8,9 @@ import type {
 } from "../types";
 
 const MISSING_LABELS = new Set(["", "-", "--", "n/a", "na", "null", "none", "undefined"]);
+const MAX_DUPLICATE_SCAN_ROWS = 10000;
+const MAX_CORRELATION_ROWS = 10000;
+const MIN_CORRELATION_STRENGTH = 0.15;
 
 export function profileSheet(sheet: ParsedSheet): ColumnProfile[] {
   return sheet.columns.map((column) => profileColumn(column, sheet.rows));
@@ -30,8 +33,9 @@ export function summarizeSheet(sheet: ParsedSheet, profiles: ColumnProfile[]): E
 }
 
 export function computeCorrelations(sheet: ParsedSheet, profiles: ColumnProfile[]): CorrelationPair[] {
+  const sampledRows = sampleRows(sheet.rows, MAX_CORRELATION_ROWS);
   const numericColumns = profiles
-    .filter((profile) => profile.type === "numeric" && profile.validCount >= 3)
+    .filter((profile) => profile.type === "numeric" && profile.validCount >= 3 && !isIdentifierProfile(profile))
     .slice(0, 8)
     .map((profile) => profile.name);
   const pairs: CorrelationPair[] = [];
@@ -40,13 +44,13 @@ export function computeCorrelations(sheet: ParsedSheet, profiles: ColumnProfile[
     for (let j = i + 1; j < numericColumns.length; j += 1) {
       const x = numericColumns[i];
       const y = numericColumns[j];
-      const points = sheet.rows
+      const points = sampledRows
         .map((row) => [parseNumber(row[x]), parseNumber(row[y])] as const)
         .filter((point): point is readonly [number, number] => point[0] !== null && point[1] !== null);
 
       if (points.length >= 3) {
         const coefficient = pearson(points.map(([xValue]) => xValue), points.map(([, yValue]) => yValue));
-        if (Number.isFinite(coefficient)) {
+        if (Number.isFinite(coefficient) && Math.abs(coefficient) >= MIN_CORRELATION_STRENGTH) {
           pairs.push({ x, y, coefficient, sampleSize: points.length });
         }
       }
@@ -89,6 +93,14 @@ export function parseNumber(value: RawValue): number | null {
 
   const signed = isParentheticalNegative ? -Math.abs(parsed) : parsed;
   return percent ? signed / 100 : signed;
+}
+
+export function isIdentifierProfile(profile: ColumnProfile): boolean {
+  const normalizedName = profile.name.toLowerCase().replace(/[_/-]+/g, " ").trim();
+  const nameLooksLikeIdentifier = /(^|\s)(id|uuid|identifier|code|number|no|#)(\s|$)/.test(normalizedName);
+  const uniqueRatio = profile.validCount === 0 ? 0 : profile.uniqueCount / profile.validCount;
+
+  return nameLooksLikeIdentifier || (profile.type === "numeric" && profile.validCount >= 50 && uniqueRatio >= 0.9);
 }
 
 export function parseDateValue(value: RawValue): Date | null {
@@ -319,8 +331,9 @@ function pearson(xValues: number[], yValues: number[]) {
 function countDuplicateRows(rows: DataRow[]) {
   const seen = new Set<string>();
   let duplicates = 0;
+  const scannedRows = rows.slice(0, MAX_DUPLICATE_SCAN_ROWS);
 
-  rows.forEach((row) => {
+  scannedRows.forEach((row) => {
     const key = JSON.stringify(row, (_key, value) => (value instanceof Date ? value.toISOString() : value));
     if (seen.has(key)) {
       duplicates += 1;
@@ -330,6 +343,15 @@ function countDuplicateRows(rows: DataRow[]) {
   });
 
   return duplicates;
+}
+
+function sampleRows(rows: DataRow[], maxRows: number) {
+  if (rows.length <= maxRows) {
+    return rows;
+  }
+
+  const stride = rows.length / maxRows;
+  return Array.from({ length: maxRows }, (_value, index) => rows[Math.floor(index * stride)]);
 }
 
 function uniqueStrings(values: RawValue[]) {

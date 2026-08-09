@@ -7,6 +7,7 @@ export type ParsedWorkbook = {
   fileType: string;
   sheets: ParsedSheet[];
   activeSheetName: string;
+  warnings: string[];
 };
 
 export type ParsedSheet = {
@@ -14,6 +15,7 @@ export type ParsedSheet = {
   rows: DataRow[];
   columns: string[];
   rowCount: number;
+  warnings: string[];
 };
 
 export type ColumnType =
